@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>クラシック音楽史プレイリスト</title>
+<style>
+/* Layout: 1列の作業画面。上に手順、下に31曲の候補一覧と作成ボタン */
+:root{--bg:#0f0f0f;--surface:#181818;--raise:#242424;--line:#2a2a2a;--fg:#f2f2f2;--muted:#a3a3a3;--accent:#8b5cf6;--ok:#57b98d;--warn:#e0a050;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif;color-scheme:dark}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#fafafa;--surface:#fff;--raise:#ececec;--line:#e2e2e2;--fg:#161616;--muted:#666;--accent:#7c3aed;--ok:#1f7d55;--warn:#9a6a12;color-scheme:light}}
+:root[data-theme="light"]{--bg:#fafafa;--surface:#fff;--raise:#ececec;--line:#e2e2e2;--fg:#161616;--muted:#666;--accent:#7c3aed;--ok:#1f7d55;--warn:#9a6a12;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.6 var(--sans)}
+.wrap{max-width:820px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-right,0px)) 60px max(16px,env(safe-area-inset-left,0px))}
+h1{margin:0;font-size:26px;letter-spacing:-.02em}p{margin:6px 0}.muted{color:var(--muted)}
+button,select{font:inherit;color:inherit}
+.btn{border:0;border-radius:999px;padding:12px 22px;font-weight:700;background:var(--accent);color:#fff;cursor:pointer}
+.btn[disabled]{opacity:.5;cursor:default}.btn.ghost{background:none;border:1px solid var(--line);color:var(--fg);font-weight:600;padding:8px 14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0}
+.era{margin:22px 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+li{display:grid;grid-template-columns:28px 44px minmax(0,1fr);gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+li .n{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+li img{width:44px;height:44px;border-radius:4px;object-fit:cover;background:var(--raise)}
+li .t{min-width:0}li b{display:block;font-size:13px}
+li select{width:100%;margin-top:4px;background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:4px 6px;font-size:12px}
+li .st{font-size:12px}.ok{color:var(--ok)}.warn{color:var(--warn)}
+.done{background:var(--surface);border:1px solid var(--ok);border-radius:8px;padding:14px;margin-top:16px}
+a{color:var(--accent)}
+</style>
+<div class="wrap">
+  <h1>クラシック音楽史プレイリスト</h1>
+  <p class="muted">中世から現代まで31曲を時代順に並べた、勉強中に聴けるプレイリストをあなたのSpotifyに作ります。</p>
+  <div class="bar" id="bar"></div>
+  <div id="list"></div>
+  <div id="done"></div>
+</div>
+<script>
+(function(){
+'use strict';
+const CLIENT_ID='be343a73bc354f05b5ffd9afdc72c7f0';
+const SCOPES='playlist-modify-private playlist-modify-public';
+const REDIRECT=location.origin+location.pathname;
+// 曲の一覧。q=検索語、must=曲名・アルバム名・アーティスト名にすべて含まれるべき語（| は「どれか」）
+const W=[
+ {era:'中世',ja:'グレゴリオ聖歌「Victimae paschali laudes」',q:'Victimae paschali laudes gregorian chant',must:['victimae']},
+ {era:'中世',ja:'ヒルデガルト・フォン・ビンゲン「O virtus Sapientiae」',q:'Hildegard von Bingen O virtus Sapientiae',must:['virtus','sapientiae']},
+ {era:'ルネサンス',ja:'ジョスカン・デ・プレ「アヴェ・マリア」',q:'Josquin Ave Maria virgo serena',must:['josquin','ave maria']},
+ {era:'ルネサンス',ja:'パレストリーナ「教皇マルチェルスのミサ」キリエ',q:'Palestrina Missa Papae Marcelli Kyrie',must:['palestrina','kyrie']},
+ {era:'バロック',ja:'モンテヴェルディ「聖母マリアの夕べの祈り」冒頭',q:'Monteverdi Vespro della Beata Vergine Deus in adiutorium',must:['monteverdi','adiutorium|adjutorium']},
+ {era:'バロック',ja:'ヴィヴァルディ「四季」春 第1楽章',q:'Vivaldi Four Seasons Spring Allegro',must:['vivaldi','spring|primavera','allegro']},
+ {era:'バロック',ja:'バッハ「G線上のアリア」',q:'Bach Air on the G String Orchestral Suite No. 3',must:['bach','air']},
+ {era:'バロック',ja:'バッハ「ゴルトベルク変奏曲」アリア',q:'Bach Goldberg Variations Aria',must:['bach','goldberg','aria']},
+ {era:'バロック',ja:'ヘンデル「水上の音楽」アラ・ホーンパイプ',q:'Handel Water Music Alla Hornpipe',must:['handel','hornpipe']},
+ {era:'古典派',ja:'ハイドン 弦楽四重奏曲「皇帝」第2楽章',q:'Haydn String Quartet Emperor Poco adagio cantabile',must:['haydn','emperor|kaiser','adagio']},
+ {era:'古典派',ja:'モーツァルト「アイネ・クライネ・ナハトムジーク」第1楽章',q:'Mozart Eine kleine Nachtmusik Allegro',must:['mozart','nachtmusik','allegro']},
+ {era:'古典派',ja:'モーツァルト ピアノ協奏曲第21番 第2楽章',q:'Mozart Piano Concerto No. 21 Andante',must:['mozart','21','andante']},
+ {era:'古典派',ja:'ベートーヴェン「月光」ソナタ 第1楽章',q:'Beethoven Moonlight Sonata Adagio sostenuto',must:['beethoven','adagio sostenuto']},
+ {era:'古典派',ja:'ベートーヴェン 交響曲第7番 第2楽章',q:'Beethoven Symphony No. 7 Allegretto',must:['beethoven','7','allegretto']},
+ {era:'ロマン派',ja:'シューベルト 即興曲 作品90-3',q:'Schubert Impromptu D. 899 No. 3',must:['schubert','impromptu','899|90']},
+ {era:'ロマン派',ja:'ショパン 夜想曲第2番 作品9-2',q:'Chopin Nocturne Op. 9 No. 2',must:['chopin','nocturne','9']},
+ {era:'ロマン派',ja:'シューマン「トロイメライ」',q:'Schumann Träumerei Kinderszenen',must:['schumann','traumerei']},
+ {era:'ロマン派',ja:'ブラームス 交響曲第3番 第3楽章',q:'Brahms Symphony No. 3 Poco allegretto',must:['brahms','3','poco allegretto']},
+ {era:'ロマン派',ja:'チャイコフスキー 弦楽セレナーデ 第1楽章',q:'Tchaikovsky Serenade for Strings Pezzo in forma di sonatina',must:['tchaikovsky','serenade','sonatina']},
+ {era:'ロマン派',ja:'ドヴォルザーク「新世界より」第2楽章',q:'Dvorak Symphony No. 9 From the New World Largo',must:['dvorak','largo']},
+ {era:'ロマン派',ja:'マーラー 交響曲第5番 アダージェット',q:'Mahler Symphony No. 5 Adagietto',must:['mahler','adagietto']},
+ {era:'近代',ja:'サティ「ジムノペディ第1番」',q:'Satie Gymnopedie No. 1',must:['satie','gymnopedie','1']},
+ {era:'近代',ja:'ドビュッシー「月の光」',q:'Debussy Clair de lune Suite bergamasque',must:['debussy','clair de lune']},
+ {era:'近代',ja:'ラヴェル「亡き王女のためのパヴァーヌ」',q:'Ravel Pavane pour une infante defunte',must:['ravel','pavane']},
+ {era:'近代',ja:'ラフマニノフ ピアノ協奏曲第2番 第2楽章',q:'Rachmaninoff Piano Concerto No. 2 Adagio sostenuto',must:['rachmaninoff|rachmaninov','adagio']},
+ {era:'近代',ja:'ストラヴィンスキー「春の祭典」序奏',q:'Stravinsky The Rite of Spring Introduction',must:['stravinsky','introduction']},
+ {era:'現代',ja:'ショスタコーヴィチ「ジャズ組曲」ワルツ第2番',q:'Shostakovich Waltz No. 2 Suite for Variety Orchestra',must:['shostakovich','waltz|walzer','2']},
+ {era:'現代',ja:'メシアン「世の終わりのための四重奏曲」イエスの永遠性への賛歌',q:'Messiaen Quatuor pour la fin du temps Louange a l Eternite de Jesus',must:['messiaen','louange']},
+ {era:'現代',ja:'武満徹「雨の樹素描」',q:'Takemitsu Rain Tree Sketch',must:['takemitsu','rain tree']},
+ {era:'現代',ja:'ペルト「鏡の中の鏡」',q:'Arvo Part Spiegel im Spiegel',must:['part','spiegel']},
+ {era:'現代',ja:'ライヒ「18人の音楽家のための音楽」パルス',q:'Steve Reich Music for 18 Musicians Pulses',must:['reich','pulses']}
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const S={get(k){try{return JSON.parse(localStorage.getItem('cl.'+k));}catch(e){return null;}},set(k,v){try{localStorage.setItem('cl.'+k,JSON.stringify(v));}catch(e){}},del(k){try{localStorage.removeItem('cl.'+k);}catch(e){}}};
+function rnd(n){const c='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~',a=new Uint8Array(n);crypto.getRandomValues(a);return Array.from(a,x=>c[x%c.length]).join('');}
+const b64=b=>btoa(String.fromCharCode.apply(null,new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function login(){const v=rnd(64),st=rnd(16);S.set('v',v);S.set('st',st);
+  const ch=b64(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({response_type:'code',client_id:CLIENT_ID,scope:SCOPES,redirect_uri:REDIRECT,code_challenge_method:'S256',code_challenge:ch,state:st});}
+async function tok(p){const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(p)});if(!r.ok)throw new Error('ログインに失敗しました（'+r.status+'）');const j=await r.json();S.set('t',{a:j.access_token,e:Date.now()+(j.expires_in-60)*1000});}
+async function api(path,opt){opt=opt||{};const t=S.get('t');if(!t||Date.now()>t.e){S.del('t');throw new Error('ログインの期限が切れました。もう一度ログインしてください');}
+  for(let i=0;i<4;i++){const r=await fetch('https://api.spotify.com/v1'+path,{method:opt.method||'GET',headers:Object.assign({Authorization:'Bearer '+t.a},opt.body?{'Content-Type':'application/json'}:{}),body:opt.body?JSON.stringify(opt.body):undefined});
+    if(r.status===429){await sleep(((+r.headers.get('Retry-After'))||2)*1000);continue;}
+    const x=await r.text();let j=null;try{j=x?JSON.parse(x):null;}catch(e){}
+    if(!r.ok)throw new Error((j&&j.error&&j.error.message)||('HTTP '+r.status));return j;}
+  throw new Error('混み合っています。少し待ってから試してください');}
+// must の語がすべて含まれる候補を前に並べる
+function ok(c,w){const hay=' '+norm(c.name+' '+c.album.name+' '+c.artists.map(a=>a.name).join(' '))+' ';
+  return w.must.every(m=>m.split('|').some(k=>hay.includes(' '+norm(k)+' ')));}
+let picks=[];
+async function searchAll(){
+  $('bar').innerHTML='<span class="muted" id="prog">検索しています…</span>';
+  for(let i=0;i<W.length;i++){
+    $('prog').textContent='Spotifyで探しています（'+(i+1)+'/'+W.length+'）';
+    let items=[];try{const j=await api('/search?'+new URLSearchParams({q:W[i].q,type:'track',limit:10}));items=(j.tracks&&j.tracks.items)||[];}catch(e){if(/ログイン/.test(e.message))throw e;}
+    const good=items.filter(c=>ok(c,W[i])),rest=items.filter(c=>!ok(c,W[i]));
+    picks[i]={cands:good.concat(rest),sel:0,matched:good.length>0};
+    render();await sleep(150);
+  }
+  const miss=picks.filter(p=>!p.matched).length;
+  $('bar').innerHTML='<button class="btn" id="make" type="button">この31曲でプレイリストを作る</button><span class="muted">'+(miss?'<span class="warn">要確認 '+miss+'曲</span>：候補を選び直してください。':'すべての曲で候補が見つかりました。')+'違う録音なら、各曲の候補から選び直せます。</span>';
+  $('make').onclick=make;
+}
+function render(){
+  let h='',era='';
+  W.forEach((w,i)=>{const p=picks[i];if(w.era!==era){era=w.era;h+='<div class="era">'+esc(era)+'</div>';}
+    const c=p&&p.cands[p.sel];
+    h+='<ol><li><span class="n">'+(i+1)+'</span><img src="'+esc(c?((c.album.images[2]||c.album.images[0]||{}).url):'')+'" alt=""><div class="t"><b>'+esc(w.ja)+'</b>'+
+     (!p?'<span class="st muted">未検索</span>':!p.cands.length?'<span class="st warn">見つかりませんでした（この曲は入りません）</span>':
+      '<span class="st '+(p.matched?'ok':'warn')+'">'+(p.matched?'候補あり':'要確認：曲名が一致する候補がありません')+'</span><select data-i="'+i+'" aria-label="録音を選ぶ">'+
+      p.cands.map((x,k)=>'<option value="'+k+'"'+(k===p.sel?' selected':'')+'>'+esc(x.name+' ／ '+x.artists.map(a=>a.name).join(', ')+' ／ '+x.album.name)+'</option>').join('')+'</select>')+'</div></li></ol>';});
+  $('list').innerHTML=h;
+}
+document.addEventListener('change',e=>{const s=e.target.closest('select[data-i]');if(!s)return;picks[+s.dataset.i].sel=+s.value;render();});
+async function make(){
+  const b=$('make');b.disabled=true;b.textContent='作成しています…';
+  try{
+    const uris=picks.map(p=>p&&p.cands[p.sel]).filter(Boolean).map(c=>c.uri);
+    const pl=await api('/me/playlists',{method:'POST',body:{name:'クラシック音楽史 時代順（'+uris.length+'曲）',public:false,description:'中世から現代まで、時代順に31曲。勉強中に聴く音楽史の総ざらい'}});
+    await api('/playlists/'+pl.id+'/items',{method:'POST',body:{uris}});
+    const url=(pl.external_urls||{}).spotify||'';
+    $('done').innerHTML='<div class="done"><b>プレイリストを作りました（'+uris.length+'曲）</b><p>'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener">Spotifyで開く</a>':'Spotifyのライブラリで「クラシック音楽史 時代順」を開いてください。')+'</p></div>';
+    b.textContent='作成済み';
+  }catch(e){b.disabled=false;b.textContent='この31曲でプレイリストを作る';$('done').innerHTML='<div class="done warn">作成できませんでした：'+esc(e.message)+'</div>';}
+}
+(async function boot(){
+  render();
+  const p=new URLSearchParams(location.search);
+  if(p.has('code')||p.has('error')){history.replaceState(null,'',REDIRECT);
+    if(p.get('error')){$('bar').innerHTML='<span class="warn">ログインが取り消されました。</span>';}
+    else if(p.get('state')!==S.get('st')){$('bar').innerHTML='<span class="warn">ログインの確認に失敗しました。もう一度試してください。</span>';}
+    else{try{await tok({grant_type:'authorization_code',code:p.get('code'),redirect_uri:REDIRECT,client_id:CLIENT_ID,code_verifier:S.get('v')});}catch(e){$('bar').innerHTML='<span class="warn">'+esc(e.message)+'</span>';}}
+    S.del('v');S.del('st');}
+  const t=S.get('t');
+  if(t&&Date.now()<t.e){try{await searchAll();}catch(e){$('bar').innerHTML='<span class="warn">'+esc(e.message)+'</span> <button class="btn ghost" id="lg" type="button">ログインし直す</button>';$('lg').onclick=login;}}
+  else{$('bar').innerHTML='<button class="btn" id="lg" type="button">Spotifyにログインして曲を探す</button><span class="muted">31曲を検索し、録音を確認してから作成します。</span>';$('lg').onclick=login;}
+})();
+})();
+</script>
